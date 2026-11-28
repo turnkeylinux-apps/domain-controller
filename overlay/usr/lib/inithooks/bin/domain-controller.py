@@ -429,20 +429,26 @@ def update_resolvconf(domain, nameserver, interactive):
         new_resolvconf.append(line)
     with open(RESOLVCNF_HEAD, 'w') as fob:
         fob.writelines(new_resolvconf)
-    subprocess.run(['systemctl', 'restart', 'resolvconf.service'])
+    try:
+        subprocess.run(['resolvconf', '-u'], check=True)
+    except Exception:
+        restore_dns_on_failure()
+        raise
 
 
 def restore_resolvconf():
     global RESOLV_HEAD_SAVED
     shutil.move(RESOLVCNF_BAK, RESOLVCNF_HEAD)
-    subprocess.run(['systemctl', 'restart', 'resolvconf.service'])
     RESOLV_HEAD_SAVED = False
+    subprocess.run(['resolvconf', '-u'], check=True)
 
 
 def restore_dns_on_failure():
-    if RESOLV_HEAD_SAVED:
-        restore_resolvconf()
-    restore_proxmox_resolver()
+    try:
+        if RESOLV_HEAD_SAVED:
+            restore_resolvconf()
+    finally:
+        restore_proxmox_resolver()
 
 def cups_status(enable):
     if enable:
