@@ -319,6 +319,38 @@ def run_samba_provision(command, admin_password):
     return (0 if result is None else result), output
 
 
+def unmapped_provision_gid(
+        template='/usr/share/samba/setup/idmap_init.ldif',
+        gid_map='/proc/self/gid_map'):
+    """Return Samba's starting GID if this namespace cannot represent it.
+
+    The actual template and map are used so a custom in-range Samba template
+    or container mapping is not mistaken for the standard PVE limitation.
+    If either input cannot be interpreted, leave Samba's normal handling in
+    place rather than making assumptions about the environment.
+    """
+    try:
+        with open(template, encoding='utf-8') as source:
+            bounds = re.findall(r'^lowerBound:\s*(\d+)\s*$', source.read(),
+                                flags=re.MULTILINE | re.IGNORECASE)
+        if len(bounds) != 1:
+            return None
+        starting_gid = int(bounds[0])
+        with open(gid_map, encoding='ascii') as source:
+            ranges = [tuple(map(int, line.split()))
+                      for line in source if line.strip()]
+        if not ranges or any(len(entry) != 3 or entry[2] <= 0
+                             for entry in ranges):
+            return None
+    except (OSError, UnicodeError, ValueError):
+        return None
+
+    if not any(start <= starting_gid < start + count
+               for start, _parent_start, count in ranges):
+        return starting_gid
+    return None
+
+
 def obtain_kerberos_ticket(username, admin_password, attempts=30, delay=1):
     """Wait for the newly started local KDC without exposing its password."""
     result = None
@@ -634,6 +666,24 @@ def main():
                 create = True
             else:
                 create = False
+
+        # Creating a new AD domain allocates GIDs from Samba's installed
+        # template. Check before resolver changes or deletion of existing DBs.
+        # Joining an existing domain may use a different ID mapping.
+        if create:
+            unmapped_gid = unmapped_provision_gid()
+            if unmapped_gid is not None:
+                message = (
+                    f"Samba's starting group ID {unmapped_gid} is not mapped "
+                    "into this container. Domain creation cannot continue. "
+                    "On Proxmox, use a privileged container or a virtual "
+                    "machine. Custom mappings also require compatible ACL "
+                    "support."
+                )
+                if interactive:
+                    dialog = Dialog('TurnKey Linux - First boot configuration')
+                    dialog.error(message)
+                fatal(message)
 
         if not realm:
             while True:
