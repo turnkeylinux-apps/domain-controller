@@ -6,6 +6,7 @@ turnkey-domain-controller-19.1 (1) turnkey; urgency=medium
     replaces the domain database and its identity.
   * Restore network settings after failed setup and handle retries, unreachable
     join DNS, and the documented unattended printing option.
+  * Document the Proxmox container requirement and isolation tradeoff.
 
  -- Liraz Siri <liraz@liraz.org>  Sat, 28 Nov 2026 00:00:00 +0000
 

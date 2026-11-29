@@ -41,6 +41,10 @@ and on top of that:
 Important
 ---------
 
+-  On Proxmox, use a privileged container for this appliance. Domain
+   provisioning currently fails in a standard unprivileged container.
+   A privileged container gives its root user greater access to the host,
+   reducing isolation. Use a virtual machine when stronger isolation is needed.
 -  See the `Domain Controller documentation`_ for limitations and 
    requirements.
 
