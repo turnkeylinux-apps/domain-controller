@@ -1,0 +1,11 @@
+#!/bin/sh
+# Clear stale state before the TurnKey login fence retries initialization.
+# Concurrent logins share this marker, so this advisory is best effort.
+case $- in
+    *i*)
+        if [ -t 0 ] && [ -t 1 ] &&
+           systemctl is-enabled --quiet turnkey-init-fence.service; then
+            rm -f /run/turnkey-domain-gid-unmapped || :
+        fi
+        ;;
+esac

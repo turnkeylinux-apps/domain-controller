@@ -1,0 +1,14 @@
+#!/bin/sh
+# Print fixed guidance only for this login's known failed provisioning retry.
+case $- in
+    *i*)
+        if [ -t 0 ] && [ -t 1 ] &&
+           systemctl is-enabled --quiet turnkey-init-fence.service &&
+           systemctl is-failed --quiet inithooks.service &&
+           [ -f /run/turnkey-domain-gid-unmapped ]; then
+            printf '\n%s\n' 'Samba cannot create a domain because its starting group ID is not mapped.' \
+                'On Proxmox, use a privileged container or a virtual machine.' \
+                'Custom mappings also require compatible ACL support.'
+        fi
+        ;;
+esac

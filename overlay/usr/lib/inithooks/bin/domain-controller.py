@@ -96,6 +96,7 @@ RESOLVCNF_BAK = f'{RESOLVCNF_HEAD}.bak'
 HOSTS_FILE = '/etc/hosts'
 HOSTS_BAK = f'{HOSTS_FILE}.bak'
 COMMAND_LOG = '/var/log/inithooks/samba_dc.log'
+GID_MAP_FAILURE_MARKER = '/run/turnkey-domain-gid-unmapped'
 PVE_RESOLVER_STATE = None
 RESOLV_HEAD_SAVED = False
 HOSTS_SAVED = False
@@ -673,6 +674,14 @@ def main():
         if create:
             unmapped_gid = unmapped_provision_gid()
             if unmapped_gid is not None:
+                # The SSH login fence retries initialization before showing
+                # interactive setup. Leave a best-effort, fixed marker so the
+                # app's login guidance can identify this specific failure.
+                try:
+                    with open(GID_MAP_FAILURE_MARKER, 'w'):
+                        pass
+                except OSError:
+                    pass
                 message = (
                     f"Samba's starting group ID {unmapped_gid} is not mapped "
                     "into this container. Domain creation cannot continue. "

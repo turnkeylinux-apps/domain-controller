@@ -59,7 +59,9 @@ class GidMapPreflight(unittest.TestCase):
                 '--domain=EXAMPLE', '--pass-stdin', '--cups-printing=disable']
         result = types.SimpleNamespace(stdout='host\n')
         stderr = io.StringIO()
-        with mock.patch.object(module.sys, 'argv', argv), \
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(module, 'GID_MAP_FAILURE_MARKER', str(Path(tmp) / 'marker')), \
+             mock.patch.object(module.sys, 'argv', argv), \
              mock.patch.object(module.sys, 'stdin', io.StringIO('synthetic-password')), \
              mock.patch.object(module, 'TURNKEY_INIT', None), \
              mock.patch.object(module.subprocess, 'run', return_value=result), \
@@ -70,11 +72,30 @@ class GidMapPreflight(unittest.TestCase):
              contextlib.redirect_stderr(stderr):
             with self.assertRaises(SystemExit) as stopped:
                 module.main()
+            self.assertTrue((Path(tmp) / 'marker').is_file())
         self.assertEqual(stopped.exception.code, 1)
         self.assertIn('3000000', stderr.getvalue())
         self.assertIn('privileged container or a virtual machine', stderr.getvalue())
         resolver.assert_not_called()
         remove.assert_not_called()
+
+    def test_marker_write_failure_does_not_hide_preflight_error(self):
+        argv = ['domain-controller.py', '--realm=EXAMPLE.TEST',
+                '--domain=EXAMPLE', '--pass-stdin', '--cups-printing=disable']
+        result = types.SimpleNamespace(stdout='host\n')
+        stderr = io.StringIO()
+        with mock.patch.object(module.sys, 'argv', argv), \
+             mock.patch.object(module.sys, 'stdin', io.StringIO('synthetic-password')), \
+             mock.patch.object(module, 'TURNKEY_INIT', None), \
+             mock.patch.object(module.subprocess, 'run', return_value=result), \
+             mock.patch.object(module, 'get_dns_forwarder', return_value='192.0.2.1'), \
+             mock.patch.object(module, 'unmapped_provision_gid', return_value=3000000), \
+             mock.patch.object(module, 'GID_MAP_FAILURE_MARKER', '/nonexistent-dir/marker'), \
+             contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as stopped:
+                module.main()
+        self.assertEqual(stopped.exception.code, 1)
+        self.assertIn('3000000', stderr.getvalue())
 
     def test_join_does_not_invoke_creation_preflight(self):
         argv = ['domain-controller.py', '--realm=EXAMPLE.TEST',
